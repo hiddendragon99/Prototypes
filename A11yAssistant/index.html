@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document Field Manager</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Header -->
+    <div class="header">
+        <div class="breadcrumb">
+            <span class="breadcrumb-item">Set Up Envelope</span>
+            <span class="breadcrumb-separator">›</span>
+            <span class="breadcrumb-item"><a href="#">Add Fields</a></span>
+        </div>
+        
+        <div class="header-controls">
+            <button class="icon-btn a11y-btn" title="A11y Assistant">
+                <img src="a11y-icon.svg" alt="A11y Assistant" class="a11y-icon">
+            </button>
+            <button class="icon-btn" title="Help">?</button>
+            <button class="icon-btn" title="Settings">⚙️</button>
+            <button class="icon-btn" title="Preview">👁️</button>
+            <div class="zoom-display">142%</div>
+            <button class="icon-btn" title="Zoom In">🔍+</button>
+            <button class="icon-btn" title="Zoom Out">🔍-</button>
+            <button class="send-btn">Send</button>
+            <button class="btn-dropdown">
+                <span>⋮</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Main Container -->
+    <div class="container">
+        <!-- Left Sidebar - Fields -->
+        <div class="sidebar">
+            <div style="position: relative;">
+                <input type="text" class="search-box" placeholder="Search fields...">
+                <span style="position: absolute; right: 12px; top: 8px; color: #999;">🔍</span>
+            </div>
+
+            <button class="field-header">
+                <span>LJ</span> Lamar Jordan
+                <span class="field-header-dropdown">▼</span>
+            </button>
+
+            <div class="field-section-title">Standard Fields</div>
+
+            <div class="field-section-title" style="margin-top: 16px;">Signature</div>
+            <div class="field-item draggable">
+                <div class="field-icon">✏️</div>
+                <div class="field-label">Signature</div>
+            </div>
+            <div class="field-item draggable">
+                <div class="field-icon">📝</div>
+                <div class="field-label">Initial</div>
+            </div>
+            <div class="field-item draggable">
+                <div class="field-icon">📅</div>
+                <div class="field-label">Date Signed</div>
+            </div>
+
+            <div class="field-section-divider"></div>
+
+            <div class="field-section-title">Contact Information</div>
+            <div class="field-item draggable">
+                <div class="field-icon">👤</div>
+                <div class="field-label">Name</div>
+            </div>
+            <div class="field-item draggable">
+                <div class="field-icon">✉️</div>
+                <div class="field-label">Email</div>
+            </div>
+            <div class="field-item draggable">
+                <div class="field-icon">☎️</div>
+                <div class="field-label">Phone</div>
+                <div class="field-status">✓</div>
+            </div>
+            <div class="field-item draggable">
+                <div class="field-icon">📍</div>
+                <div class="field-label">Address</div>
+                <div class="field-status">✓</div>
+            </div>
+            <div class="field-item draggable">
+                <div class="field-icon">🏢</div>
+                <div class="field-label">Company</div>
+            </div>
+            <div class="field-item draggable">
+                <div class="field-icon">💼</div>
+                <div class="field-label">Title</div>
+            </div>
+
+            <div class="field-section-divider"></div>
+
+            <div class="field-section-title">Inputs</div>
+            <div class="field-item draggable">
+                <div class="field-icon">T</div>
+                <div class="field-label">Text</div>
+            </div>
+            <div class="field-item draggable">
+                <div class="field-icon">#</div>
+                <div class="field-label">Number</div>
+            </div>
+            <div class="field-item draggable">
+                <div class="field-icon">☑️</div>
+                <div class="field-label">Checkbox</div>
+            </div>
+            <div class="field-item draggable">
+                <div class="field-icon">📋</div>
+                <div class="field-label">Dropdown</div>
+            </div>
+            <div class="field-item draggable">
+                <div class="field-icon">⭕</div>
+                <div class="field-label">Radio</div>
+            </div>
+        </div>
+
+        <!-- Center Preview -->
+        <div class="preview-area">
+            <div class="document-preview">
+                <div class="document-date"><strong>November 4, 2025</strong></div>
+
+                <div class="document-address">
+                    <strong>Avery Chen</strong><br>
+                    123 Main Street, Apt 4B<br>
+                    San Francisco, CA 94105<br>
+                    (555) 123-4567<br>
+                    <a href="mailto:avery.chen@email.com">avery.chen@email.com</a>
+                </div>
+
+                <div class="document-subject">
+                    <strong>Subject: Offer of Employment as Accessibility Content Manager at Testdocs</strong>
+                </div>
+
+                <div class="document-body">
+                    <strong>Dear Avery Chen,</strong>
+                </div>
+
+                <div class="document-body">
+                    Testdocs is delighted to offer you the position of <strong>Accessibility Content Manager</strong>. We were highly impressed with your experience and vision for creating inclusive content, and we believe you will be a vital asset to our team as we deepen our commitment to accessibility. Your start date is 12/15/25.
+                </div>
+
+                <div class="document-body">
+                    This offer outlines the terms and conditions of your employment with <strong>Testdocs</strong>.
+                </div>
+
+                <div class="signature-line">
+                    _____________________________
+                </div>
+                <div style="font-size: 12px; margin-top: 4px;">Authorized Signature</div>
+            </div>
+        </div>
+
+        <!-- Right Sidebar - Documents -->
+        <div class="right-sidebar">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                <div class="sidebar-title">Documents</div>
+                <span class="settings-icon">⚙️</span>
+            </div>
+
+            <div class="document-list">
+                <div class="document-item">
+                    <div class="document-item-title">sample offer letter 4</div>
+                    <div class="document-item-meta">esignature...</div>
+                    <div class="document-item-meta">1 page</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- A11y Assistant Modal -->
+    <div id="a11yModal" class="modal-overlay" role="dialog" aria-labelledby="modalTitle" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h2 id="modalTitle">Welcome to the A11y Assistant</h2>
+            </div>
+            <div class="modal-body">
+                <p>The A11y Assistant is a tool that will walk you through step by step how to maximize the accessibility of this document by analyzing the fields in the document as well as issues that may have occurred before uploading the document. While it doesn't ensure full accessibility, it will significantly increase readability for people with disabilities.</p>
+            </div>
+            <div class="modal-footer">
+                <button id="cancelBtn" class="modal-btn-secondary">Cancel</button>
+                <button id="beginBtn" class="modal-btn-primary">Let's Begin</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="scripts.js"></script>
+</body>
+</html>
