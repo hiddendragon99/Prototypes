@@ -1,0 +1,18 @@
+{
+  "name": "Alt Text Helper",
+  "id": "1601336678168838861",
+  "api": "1.0.0",
+  "main": "code.js",
+  "capabilities": [],
+  "enableProposedApi": false,
+  "documentAccess": "dynamic-page",
+  "editorType": [
+    "figma"
+  ],
+  "ui": "ui.html",
+  "networkAccess": {
+    "allowedDomains": [
+      "https://rsms.me"
+    ]
+  }
+}
