@@ -77,11 +77,11 @@ beginBtn.addEventListener('click', function() {
     modalBody.innerHTML = `
         <section>
             <h3>PDF source file</h3>
-            <p>Uploaded files should pass the Accessibility Checker in <a href="https://helpx.adobe.com/acrobat/using/create-verified-pdf-accessibility.html" target="_blank" rel="noopener noreferrer">Adobe Acrobat</a> before uploading.</p>
+            <p>Uploaded files should pass the <a href="https://helpx.adobe.com/acrobat/using/create-verify-pdf-accessibility.html" target="_blank" rel="noopener noreferrer">Accessibility Checker</a> in Adobe Acrobat before uploading.</p>
         </section>
         <section style="margin-top: 16px;">
             <h3>Word source file</h3>
-            <p>The Word file should be reviewed with the <a href="https://support.microsoft.com/en-us/office/check-accessibility-in-word-8b695d51-9d35-4d10-9366-5d93f5f12b1f" target="_blank" rel="noopener noreferrer">Check Accessibility</a> feature in Microsoft Word.</p>
+            <p>The Word file should be reviewed with the <a href="https://support.microsoft.com/en-us/office/improve-accessibility-with-the-accessibility-checker-a16f6de0-2f39-4a2b-8bd8-5ad801426c7f" target="_blank" rel="noopener noreferrer">Check Accessibility</a> feature in Microsoft Word.</p>
         </section>
     `;
 
@@ -104,6 +104,7 @@ beginBtn.addEventListener('click', function() {
 
             <p>Tables within tables are completely inaccessible to most users.</p>
             <p>Does your document contain tables within tables?</p>
+            <p><strong>Example:</strong></p>
             <div style="margin-top: 16px;">
                 <img src="tablesWithinTable.png" alt="Example of a table within a table" style="max-width:100%;height:auto;border:1px solid #ddd;border-radius:4px;" />
             </div>
@@ -134,7 +135,8 @@ beginBtn.addEventListener('click', function() {
             modalHeader.innerHTML = '<h2 id="modalTitle">Step 3: Are all fields labelled?</h2>';
 
             modalBody.innerHTML = `
-                <p>Paste your HTML code below so the assistant can count form controls and labels.</p>
+                <p>Paste your HTML code below so the assistant can count form controls and labels.</p>                
+                <p>Note: This step will eventually be deprecated when we automagically extract the HTML from your envelope rendered in the document preview after activating the Screen Reader Mode button.</p>
                 <textarea id="htmlInput" style="width:100%;height:220px;resize:vertical;"></textarea>
                 <div style="margin-top:12px;"><button id="uploadHtmlBtn" class="modal-btn-primary">Upload HTML</button></div>
                 <div id="analysisOutput" style="margin-top:16px;"></div>
@@ -175,9 +177,45 @@ beginBtn.addEventListener('click', function() {
                 return uploadedHtmlState.doc.body.innerHTML;
             }
 
+                function collectVisibleTextContext(rootDoc, node, maxLines = 5) {
+                    if (!rootDoc || !node) return [];
+
+                    const elements = [...rootDoc.querySelectorAll('*')];
+                    const index = elements.indexOf(node);
+                    const lines = [];
+                    let lastLine = null;
+
+                    for (let currentIndex = index - 1; currentIndex >= 0 && lines.length < maxLines; currentIndex -= 1) {
+                        const currentElement = elements[currentIndex];
+                        if (!currentElement) continue;
+
+                        const tagName = currentElement.tagName.toLowerCase();
+                        if (['script', 'style', 'label', 'input', 'select', 'option', 'button', 'textarea'].includes(tagName)) {
+                            continue;
+                        }
+
+                        const clone = currentElement.cloneNode(true);
+                        clone.querySelectorAll('script, style, .tab-error-message, [aria-hidden="true"]').forEach(el => el.remove());
+
+                        const text = (clone.textContent || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+                        if (!text || text === lastLine) continue;
+
+                        lines.push(text);
+                        lastLine = text;
+                    }
+
+                    return lines.reverse();
+                }
+
             function inspectHtml(doc) {
+                function shouldSkipTextInput(node) {
+                    const idValue = (node.getAttribute('id') || '').trim().toLowerCase();
+                    const nameValue = (node.getAttribute('name') || '').trim().toLowerCase();
+                    return idValue.startsWith('tab-label-') || nameValue.startsWith('tab-label-');
+                }
+
                 const controls = {
-                    text: [...doc.querySelectorAll('input[type="text"], input:not([type])')],
+                    text: [...doc.querySelectorAll('input[type="text"], input:not([type])')].filter(control => !shouldSkipTextInput(control)),
                     checkbox: [...doc.querySelectorAll('input[type="checkbox"]')],
                     radio: [...doc.querySelectorAll('input[type="radio"]')],
                     dropdown: [...doc.querySelectorAll('select')],
@@ -349,26 +387,7 @@ beginBtn.addEventListener('click', function() {
                 }
 
                 function getVisibleTextContext(node) {
-                    const elements = [...doc.querySelectorAll('*')];
-                    const index = elements.indexOf(node);
-                    const lines = [];
-
-                    for (let currentIndex = index - 1; currentIndex >= 0 && lines.length < 3; currentIndex -= 1) {
-                        const currentElement = elements[currentIndex];
-                        if (!currentElement) continue;
-
-                        const tagName = currentElement.tagName.toLowerCase();
-                        if (['script', 'style', 'label', 'input', 'select', 'option', 'button', 'textarea'].includes(tagName)) {
-                            continue;
-                        }
-
-                        const text = getRawNodeText(currentElement);
-                        if (!text) continue;
-
-                        lines.push(text);
-                    }
-
-                    return lines.reverse();
+                    return collectVisibleTextContext(doc, node, 5);
                 }
 
                 function hasRadioGroupLabel(node) {
@@ -399,19 +418,19 @@ beginBtn.addEventListener('click', function() {
 
                 function getMissingName(node, index, type) {
                     if (type === 'text' && hasStatusOnlyLabel(node, 'Required')) {
-                        return 'Required - Unlabeled';
+                        return 'Required - ';
                     }
 
                     if (type === 'checkbox' && hasStatusOnlyLabel(node, 'Optional')) {
-                        return 'Optional - Unlabeled';
+                        return 'Optional -';
                     }
 
                     if (type === 'radio' && hasRadioGroupLabel(node)) {
-                        return `Unlabeled ${computeAccessibleName(node) || getControlName(node, index)}`;
+                        return `${computeAccessibleName(node) || getControlName(node, index)}`;
                     }
 
                     if (type === 'dropdown' && hasDropdownLabel(node)) {
-                        return `Unlabeled ${computeAccessibleName(node) || getControlName(node, index)}`;
+                        return `${computeAccessibleName(node) || getControlName(node, index)}`;
                     }
 
                     return getControlName(node, index);
@@ -495,12 +514,39 @@ beginBtn.addEventListener('click', function() {
                     const items = column === 'labeled' ? fieldSummary.labeledItems : fieldSummary.missingItems;
                     const title = column === 'labeled' ? 'Labeled names' : 'Unlabeled field names';
 
+                    function parseStatusPrefix(label) {
+                        if (label.startsWith('Required - Unlabeled')) {
+                            const fieldName = label.substring('Required - '.length).trim();
+                            return { fieldName, prefix: 'Required -', hasPrefix: true };
+                        }
+                        if (label.startsWith('Required -')) {
+                            const fieldName = label.substring('Required -'.length).trim();
+                            return { fieldName, prefix: 'Required -', hasPrefix: true };
+                        }
+                        if (label.startsWith('Optional - Unlabeled')) {
+                            const fieldName = label.substring('Optional - '.length).trim();
+                            return { fieldName, prefix: 'Optional -', hasPrefix: true };
+                        }
+                        if (label.startsWith('Optional -')) {
+                            const fieldName = label.substring('Optional -'.length).trim();
+                            return { fieldName, prefix: 'Optional -', hasPrefix: true };
+                        }
+                        return { fieldName: label, prefix: '', hasPrefix: false };
+                    }
+
                     return `
                         <h4 style="margin:0 0 6px 0;">${type} - ${title}</h4>
                         <ul style="margin:0;padding-left:18px;">
-                            ${items.map((item, index) => `
-                                <li data-item-index="${index}" style="margin-bottom:6px;">
-                                    <span class="field-label-text">${escapeHtml(item.label)}</span>
+                            ${items.map((item, index) => {
+                                const { fieldName, prefix, hasPrefix } = parseStatusPrefix(item.label);
+                                let displayText = fieldName;
+                                if ((type === 'radio' || type === 'checkbox' || type === 'dropdown') && displayText.startsWith('Unlabeled ')) {
+                                    displayText = displayText.substring('Unlabeled '.length);
+                                }
+                                const displayLabel = hasPrefix ? `${prefix} <span class="field-name-part">${escapeHtml(displayText)}</span>` : escapeHtml(displayText);
+                                return `
+                                <li data-item-index="${index}" style="margin-bottom:6px;" data-has-prefix="${hasPrefix}" data-prefix="${escapeHtml(prefix)}" data-field-name="${escapeHtml(fieldName)}">
+                                    <span class="field-label-text">${displayLabel}</span>
                                     <button type="button" class="field-action-link" data-action="edit" data-type="${type}" data-column="${column}" data-index="${index}" style="margin-left:8px;background:none;border:none;padding:0;text-decoration:underline;cursor:pointer;color:#0066cc;">edit</button>
                                     <button type="button" class="field-action-link" data-action="context" data-type="${type}" data-column="${column}" data-index="${index}" aria-label="Show visible context" style="margin-left:8px;background:none;border:none;padding:0;text-decoration:underline;cursor:pointer;color:#0066cc;">context ▼</button>
                                     <div class="field-html-context-panel" style="display:none;margin-top:8px;padding:8px;border:1px solid #ddd;border-radius:4px;background:#fff;">
@@ -513,7 +559,8 @@ beginBtn.addEventListener('click', function() {
                                         </div>
                                     </div>
                                 </li>
-                            `).join('') || '<li>None</li>'}
+                            `;
+                            }).join('') || '<li>None</li>'}
                         </ul>
                     `;
                 }
@@ -570,9 +617,25 @@ beginBtn.addEventListener('click', function() {
                             }
 
                             if (action === 'edit') {
+                                const hasPrefix = listItem.getAttribute('data-has-prefix') === 'true';
+                                const prefix = listItem.getAttribute('data-prefix') || '';
+                                let fieldName = hasPrefix ? listItem.getAttribute('data-field-name') : item.label;
+                                let editValue = hasPrefix ? fieldName : item.label;
+                                
+                                // Strip "Unlabeled " for radio, checkbox, and dropdown types
+                                if ((type === 'radio' || type === 'checkbox' || type === 'dropdown') && editValue.startsWith('Unlabeled ')) {
+                                    editValue = editValue.substring('Unlabeled '.length);
+                                }
+                                
+                                const prefixHTML = hasPrefix ? `<span style="font-weight:bold;">${escapeHtml(prefix)} </span>` : '';
+                                const helperText = (type === 'radio' || type === 'checkbox') 
+                                    ? '<div style="font-size:10px;color:#666;margin-top:4px;">Format: "Radio Group Name - Radio button value"</div>'
+                                    : '';
+
                                 listItem.innerHTML = `
-                                    <input type="text" class="field-label-input" value="${escapeHtml(item.label)}" style="width:70%;padding:4px 6px;" />
+                                    ${prefixHTML}<input type="text" class="field-label-input" value="${escapeHtml(editValue)}" style="width:70%;padding:4px 6px;" />
                                     <button type="button" class="field-update-link" style="margin-left:8px;background:none;border:none;padding:0;text-decoration:underline;cursor:pointer;color:#0066cc;">update</button>
+                                    ${helperText}
                                 `;
 
                                 const input = listItem.querySelector('.field-label-input');
@@ -584,8 +647,9 @@ beginBtn.addEventListener('click', function() {
                                 }
 
                                 updateButton?.addEventListener('click', function() {
-                                    const nextLabel = input ? input.value : '';
-                                    updateFieldLabel(item, nextLabel);
+                                    const editedValue = input ? input.value.trim() : '';
+                                    const finalLabel = hasPrefix ? `${prefix} ${editedValue}` : editedValue;
+                                    updateFieldLabel(item, finalLabel);
                                 });
                             }
                         });
@@ -593,7 +657,8 @@ beginBtn.addEventListener('click', function() {
                 }
 
                 const tableRows = Object.entries(summary).map(([key, vals]) => {
-                    return `<tr><td>${key}</td><td>${vals.total}</td><td>${renderCountLink(key, 'labeled', vals.labeled)}</td><td>${renderCountLink(key, 'missing', vals.missing)}</td></tr>`;
+                    const fieldTypeLabel = key.charAt(0).toUpperCase() + key.slice(1);
+                    return `<tr><td>${fieldTypeLabel}</td><td>${vals.total}</td><td>${renderCountLink(key, 'labeled', vals.labeled)}</td><td>${renderCountLink(key, 'missing', vals.missing)}</td></tr>`;
                 }).join('');
 
                 let html = '';
@@ -606,7 +671,7 @@ beginBtn.addEventListener('click', function() {
                 html += '<div id="analysisDetails" style="display:none;margin-top:12px;padding:10px;border:1px solid #ddd;border-radius:6px;background:#fafafa;"></div>';
 
                 if (totalMissing === 0) {
-                    html += '<p style="margin-top:12px;color:#2d7a2d;font-weight:600;">All fields have labels.</p>';
+                    html += '<p style="margin-top:12px;color:#2d7a2d;font-weight:600;">All fields have labels Go to the next step.</p>';
                 } else {
                     html += '<p style="margin-top:12px;color:#a00;font-weight:600;">Some fields are missing proper labels.</p>';
                 }
@@ -641,6 +706,54 @@ beginBtn.addEventListener('click', function() {
             function getDuplicateLabelGroups(results) {
                 const labelMap = new Map();
 
+                function getDuplicateButtonLabel(node, doc) {
+                    const normalizeText = text => (text || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+
+                    const ariaLabelledby = node.getAttribute('aria-labelledby');
+                    if (ariaLabelledby && ariaLabelledby.trim()) {
+                        const text = ariaLabelledby
+                            .split(/\s+/)
+                            .map(id => {
+                                const el = doc.getElementById(id);
+                                return el ? normalizeText(el.textContent || '') : '';
+                            })
+                            .filter(Boolean)
+                            .join(' ');
+
+                        if (text) {
+                            return text.replace(
+                                /^(Sign|Initial)\s+(Required|Optional)\s+-\s+(Sign|Initial)\s+here\b/i,
+                                (_, _word, status, action) => `${status} - ${action} here`
+                            );
+                        }
+                    }
+
+                    const ariaLabel = normalizeText(node.getAttribute('aria-label'));
+                    if (ariaLabel) return ariaLabel;
+
+                    const textContent = normalizeText(node.textContent || '');
+                    if (textContent) return textContent;
+
+                    return normalizeText(node.getAttribute('title'));
+                }
+
+                function getDuplicateButtonTarget(node, doc) {
+                    const ariaLabelledby = node.getAttribute('aria-labelledby');
+                    if (ariaLabelledby && ariaLabelledby.trim()) {
+                        const firstTarget = ariaLabelledby
+                            .split(/\s+/)
+                            .map(id => doc.getElementById(id))
+                            .find(Boolean);
+                        if (firstTarget) return { kind: 'textContent', element: firstTarget };
+                    }
+
+                    if (node.hasAttribute('aria-label')) {
+                        return { kind: 'attribute', element: node, attribute: 'aria-label' };
+                    }
+
+                    return { kind: 'textContent', element: node };
+                }
+
                 Object.entries(results.summary).forEach(([type, fieldSummary]) => {
                     fieldSummary.labeledItems.forEach(item => {
                         const label = (item.label || '').trim();
@@ -654,6 +767,27 @@ beginBtn.addEventListener('click', function() {
                         labelMap.get(key).items.push({ ...item, fieldType: type });
                     });
                 });
+
+                if (uploadedHtmlState && uploadedHtmlState.doc) {
+                    const duplicateCandidateRegex = /(sign\s+here|initial\s+here|attachment)/i;
+
+                    [...uploadedHtmlState.doc.querySelectorAll('button')].forEach(buttonNode => {
+                        const label = getDuplicateButtonLabel(buttonNode, uploadedHtmlState.doc);
+                        if (!label || !duplicateCandidateRegex.test(label)) return;
+
+                        const key = label.toLowerCase();
+                        if (!labelMap.has(key)) {
+                            labelMap.set(key, { label, items: [] });
+                        }
+
+                        labelMap.get(key).items.push({
+                            label,
+                            fieldType: 'button',
+                            target: getDuplicateButtonTarget(buttonNode, uploadedHtmlState.doc),
+                            visibleTextContext: collectVisibleTextContext(uploadedHtmlState.doc, buttonNode, 5),
+                        });
+                    });
+                }
 
                 return [...labelMap.values()].filter(group => group.items.length > 1);
             }
@@ -683,7 +817,13 @@ beginBtn.addEventListener('click', function() {
                             })
                             .filter(Boolean)
                             .join(' ');
-                        if (text) return text;
+                        if (text) {
+                            // Normalize labels like "Sign Required - Sign here" → "Required - Sign here"
+                            // caused by aria-labelledby joining a "Sign"/"Initial" element with the full label element
+                            const normalized = text.replace(/^(Sign|Initial)\s+(Required|Optional)\s+-\s+(Sign|Initial)\s+here\b/i,
+                                (_, _word, status, action) => `${status} - ${action} here`);
+                            return normalized;
+                        }
                     }
                     const ariaLabel = (node.getAttribute('aria-label') || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
                     if (ariaLabel) return ariaLabel;
@@ -693,19 +833,7 @@ beginBtn.addEventListener('click', function() {
                 }
 
                 function getButtonVisibleTextContext(node) {
-                    const elements = [...uploadedDoc.querySelectorAll('*')];
-                    const index = elements.indexOf(node);
-                    const lines = [];
-                    for (let i = index - 1; i >= 0 && lines.length < 3; i--) {
-                        const el = elements[i];
-                        if (!el) continue;
-                        const tagName = el.tagName.toLowerCase();
-                        if (['script', 'style', 'label', 'input', 'select', 'option', 'button', 'textarea'].includes(tagName)) continue;
-                        const text = (el.textContent || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
-                        if (!text) continue;
-                        lines.push(text);
-                    }
-                    return lines.reverse();
+                    return collectVisibleTextContext(uploadedDoc, node, 5);
                 }
 
                 function getButtonEditTarget(node) {
@@ -756,6 +884,118 @@ beginBtn.addEventListener('click', function() {
                     `;
                 }
 
+                function parseSignRequiredPrefix(label) {
+                    const signHereBase = 'Sign Required - Sign Here';
+                    const signHereDisplayPrefix = 'Sign Required - Sign Here -';
+                    const signHereSavePrefix = 'Sign Required - Sign Here -';
+                    const initialHereBase = 'Initial Required - Initial Here';
+                    const initialHereDisplayPrefix = 'Initial Required - Initial Here -';
+                    const initialHereSavePrefix = 'Initial Required - Initial Here -';
+                    const attachmentBase = 'Required - Attachment';
+                    const attachmentDisplayPrefix = 'Required - Attachment -';
+                    const attachmentSavePrefix = 'Required - Attachment -';
+
+                    if (label.startsWith(signHereDisplayPrefix)) {
+                        return {
+                            hasPrefix: true,
+                            displayPrefix: signHereDisplayPrefix,
+                            savePrefix: signHereSavePrefix,
+                            editablePart: label.substring(signHereDisplayPrefix.length).trim(),
+                            usePlaceholderOnly: true,
+                        };
+                    }
+
+                    if (label.startsWith(signHereBase)) {
+                        const editablePart = label.substring(signHereBase.length).replace(/^\s*-\s*/, '').trim();
+                        return {
+                            hasPrefix: true,
+                            displayPrefix: signHereDisplayPrefix,
+                            savePrefix: signHereSavePrefix,
+                            editablePart,
+                            usePlaceholderOnly: true,
+                        };
+                    }
+
+                    if (label.startsWith(initialHereDisplayPrefix)) {
+                        return {
+                            hasPrefix: true,
+                            displayPrefix: initialHereDisplayPrefix,
+                            savePrefix: initialHereSavePrefix,
+                            editablePart: label.substring(initialHereDisplayPrefix.length).trim(),
+                            usePlaceholderOnly: true,
+                        };
+                    }
+
+                    if (label.startsWith(initialHereBase)) {
+                        const editablePart = label.substring(initialHereBase.length).replace(/^\s*-\s*/, '').trim();
+                        return {
+                            hasPrefix: true,
+                            displayPrefix: initialHereDisplayPrefix,
+                            savePrefix: initialHereSavePrefix,
+                            editablePart,
+                            usePlaceholderOnly: true,
+                        };
+                    }
+
+                    if (label.startsWith(attachmentDisplayPrefix)) {
+                        return {
+                            hasPrefix: true,
+                            displayPrefix: attachmentDisplayPrefix,
+                            savePrefix: attachmentSavePrefix,
+                            editablePart: label.substring(attachmentDisplayPrefix.length).trim(),
+                            usePlaceholderOnly: true,
+                        };
+                    }
+
+                    if (label.startsWith(attachmentBase)) {
+                        const editablePart = label.substring(attachmentBase.length).replace(/^\s*-\s*/, '').trim();
+                        return {
+                            hasPrefix: true,
+                            displayPrefix: attachmentDisplayPrefix,
+                            savePrefix: attachmentSavePrefix,
+                            editablePart,
+                            usePlaceholderOnly: true,
+                        };
+                    }
+
+                    const prefixes = [
+                        'Required - Sign here',
+                        'Required - Initial here',
+                        'Optional - Sign here',
+                        'Optional - Initial here',
+                    ];
+
+                    for (const base of prefixes) {
+                        const extended = `${base} -`;
+                        if (label.startsWith(extended)) {
+                            return {
+                                hasPrefix: true,
+                                displayPrefix: base,
+                                savePrefix: extended,
+                                editablePart: label.substring(extended.length).trim(),
+                                usePlaceholderOnly: false,
+                            };
+                        }
+                        if (label === base || label.startsWith(`${base} `)) {
+                            return {
+                                hasPrefix: true,
+                                displayPrefix: base,
+                                savePrefix: extended,
+                                editablePart: '',
+                                usePlaceholderOnly: false,
+                            };
+                        }
+                    }
+
+                    return {
+                        hasPrefix: false,
+                        displayPrefix: '',
+                        savePrefix: '',
+                        editablePart: label,
+                        usePlaceholderOnly: false,
+                    };
+                }
+
                 modalHeader.innerHTML = '<h2 id="modalTitle">Step 4.1: (Optional) Add more detail to Signatures</h2>';
                 modalBody.innerHTML = `
                     <p>Signature and Initial tabs are by default shown as "Required - Sign here" and "Required - Initial here." You may optionally add more detail in their label to differentiate between them, for example "Required - Parent's or Guardian's Signature" or "Required - Spouse Signature". If you'd like to add more detail, you can do so here.</p>
@@ -799,8 +1039,19 @@ beginBtn.addEventListener('click', function() {
                             }
 
                             if (action === 'edit') {
+                                const prefixInfo = parseSignRequiredPrefix(item.label);
+                                const prefixHtml = prefixInfo.hasPrefix
+                                    ? `<span style="font-weight:bold;">${escapeHtml(prefixInfo.displayPrefix)} </span>`
+                                    : '';
+                                const inputValue = prefixInfo.hasPrefix
+                                    ? (prefixInfo.usePlaceholderOnly ? '' : prefixInfo.editablePart)
+                                    : item.label;
+                                const inputPlaceholder = prefixInfo.hasPrefix && prefixInfo.usePlaceholderOnly
+                                    ? prefixInfo.editablePart
+                                    : '';
+
                                 listItem.innerHTML = `
-                                    <input type="text" class="sig-label-input" value="${escapeHtml(item.label)}" style="width:70%;padding:4px 6px;" />
+                                    ${prefixHtml}<input type="text" class="sig-label-input" value="${escapeHtml(inputValue)}" placeholder="${escapeHtml(inputPlaceholder)}" style="width:70%;padding:4px 6px;" />
                                     <button type="button" class="sig-update-link" style="margin-left:8px;background:none;border:none;padding:0;text-decoration:underline;cursor:pointer;color:#0066cc;">update</button>
                                 `;
 
@@ -814,19 +1065,27 @@ beginBtn.addEventListener('click', function() {
 
                                 updateButton?.addEventListener('click', function() {
                                     const nextLabel = input ? input.value.trim() : '';
-                                    if (!nextLabel || !item.target || !item.target.element) return;
+                                    if (!item.target || !item.target.element) return;
+
+                                    const suffix = nextLabel || (prefixInfo.usePlaceholderOnly ? prefixInfo.editablePart : '');
+
+                                    const resolvedLabel = prefixInfo.hasPrefix
+                                        ? `${prefixInfo.savePrefix} ${suffix}`.trim()
+                                        : nextLabel;
+
+                                    if (!resolvedLabel) return;
 
                                     if (item.target.kind === 'textContent') {
-                                        item.target.element.textContent = nextLabel;
+                                        item.target.element.textContent = resolvedLabel;
                                     } else if (item.target.kind === 'attribute') {
-                                        item.target.element.setAttribute(item.target.attribute, nextLabel);
+                                        item.target.element.setAttribute(item.target.attribute, resolvedLabel);
                                     }
 
                                     if (uploadedHtmlState) {
                                         uploadedHtmlState.serializedHtml = serializeUploadedHtml();
                                     }
 
-                                    item.label = nextLabel;
+                                    item.label = resolvedLabel;
 
                                     const listEl = document.getElementById('signatureFieldList');
                                     if (listEl) {
@@ -874,10 +1133,123 @@ beginBtn.addEventListener('click', function() {
                 });
 
                 document.getElementById('step5NextBtn').addEventListener('click', function() {
-                    alert('Proceeding to the next step...');
+                    renderStep6UpdateEnvelope();
                 });
 
                 const outputEl = document.getElementById('duplicateOutput');
+
+                function parseStep41Prefix(label) {
+                    const signHereBase = 'Sign Required - Sign Here';
+                    const signHereDisplayPrefix = 'Sign Required - Sign Here -';
+                    const signHereSavePrefix = 'Sign Required - Sign Here -';
+                    const initialHereBase = 'Initial Required - Initial Here';
+                    const initialHereDisplayPrefix = 'Initial Required - Initial Here -';
+                    const initialHereSavePrefix = 'Initial Required - Initial Here -';
+                    const attachmentBase = 'Required - Attachment';
+                    const attachmentDisplayPrefix = 'Required - Attachment -';
+                    const attachmentSavePrefix = 'Required - Attachment -';
+
+                    if (label.startsWith(signHereDisplayPrefix)) {
+                        return {
+                            hasPrefix: true,
+                            displayPrefix: signHereDisplayPrefix,
+                            savePrefix: signHereSavePrefix,
+                            editablePart: label.substring(signHereDisplayPrefix.length).trim(),
+                            usePlaceholderOnly: true,
+                        };
+                    }
+
+                    if (label.startsWith(signHereBase)) {
+                        const editablePart = label.substring(signHereBase.length).replace(/^\s*-\s*/, '').trim();
+                        return {
+                            hasPrefix: true,
+                            displayPrefix: signHereDisplayPrefix,
+                            savePrefix: signHereSavePrefix,
+                            editablePart,
+                            usePlaceholderOnly: true,
+                        };
+                    }
+
+                    if (label.startsWith(initialHereDisplayPrefix)) {
+                        return {
+                            hasPrefix: true,
+                            displayPrefix: initialHereDisplayPrefix,
+                            savePrefix: initialHereSavePrefix,
+                            editablePart: label.substring(initialHereDisplayPrefix.length).trim(),
+                            usePlaceholderOnly: true,
+                        };
+                    }
+
+                    if (label.startsWith(initialHereBase)) {
+                        const editablePart = label.substring(initialHereBase.length).replace(/^\s*-\s*/, '').trim();
+                        return {
+                            hasPrefix: true,
+                            displayPrefix: initialHereDisplayPrefix,
+                            savePrefix: initialHereSavePrefix,
+                            editablePart,
+                            usePlaceholderOnly: true,
+                        };
+                    }
+
+                    if (label.startsWith(attachmentDisplayPrefix)) {
+                        return {
+                            hasPrefix: true,
+                            displayPrefix: attachmentDisplayPrefix,
+                            savePrefix: attachmentSavePrefix,
+                            editablePart: label.substring(attachmentDisplayPrefix.length).trim(),
+                            usePlaceholderOnly: true,
+                        };
+                    }
+
+                    if (label.startsWith(attachmentBase)) {
+                        const editablePart = label.substring(attachmentBase.length).replace(/^\s*-\s*/, '').trim();
+                        return {
+                            hasPrefix: true,
+                            displayPrefix: attachmentDisplayPrefix,
+                            savePrefix: attachmentSavePrefix,
+                            editablePart,
+                            usePlaceholderOnly: true,
+                        };
+                    }
+
+                    const prefixes = [
+                        'Required - Sign here',
+                        'Required - Initial here',
+                        'Optional - Sign here',
+                        'Optional - Initial here',
+                    ];
+
+                    for (const base of prefixes) {
+                        const extended = `${base} -`;
+                        if (label.startsWith(extended)) {
+                            return {
+                                hasPrefix: true,
+                                displayPrefix: base,
+                                savePrefix: extended,
+                                editablePart: label.substring(extended.length).trim(),
+                                usePlaceholderOnly: false,
+                            };
+                        }
+
+                        if (label === base || label.startsWith(`${base} `)) {
+                            return {
+                                hasPrefix: true,
+                                displayPrefix: base,
+                                savePrefix: extended,
+                                editablePart: '',
+                                usePlaceholderOnly: false,
+                            };
+                        }
+                    }
+
+                    return {
+                        hasPrefix: false,
+                        displayPrefix: '',
+                        savePrefix: '',
+                        editablePart: label,
+                        usePlaceholderOnly: false,
+                    };
+                }
 
                 function bindDuplicateEvents() {
                     outputEl.querySelectorAll('.duplicate-action-link').forEach(button => {
@@ -900,8 +1272,28 @@ beginBtn.addEventListener('click', function() {
                             }
 
                             if (action === 'edit') {
+                                const prefixInfo = item.fieldType === 'button'
+                                    ? parseStep41Prefix(item.label)
+                                    : {
+                                        hasPrefix: false,
+                                        displayPrefix: '',
+                                        savePrefix: '',
+                                        editablePart: item.label,
+                                        usePlaceholderOnly: false,
+                                    };
+
+                                const prefixHtml = prefixInfo.hasPrefix
+                                    ? `<span style="font-weight:bold;">${escapeHtml(prefixInfo.displayPrefix)} </span>`
+                                    : '';
+                                const inputValue = prefixInfo.hasPrefix
+                                    ? (prefixInfo.usePlaceholderOnly ? '' : prefixInfo.editablePart)
+                                    : item.label;
+                                const inputPlaceholder = prefixInfo.hasPrefix && prefixInfo.usePlaceholderOnly
+                                    ? prefixInfo.editablePart
+                                    : '';
+
                                 listItem.innerHTML = `
-                                    <input type="text" class="duplicate-label-input" value="${escapeHtml(item.label)}" style="width:70%;padding:4px 6px;" />
+                                    ${prefixHtml}<input type="text" class="duplicate-label-input" value="${escapeHtml(inputValue)}" placeholder="${escapeHtml(inputPlaceholder)}" style="width:70%;padding:4px 6px;" />
                                     <button type="button" class="duplicate-update-link" style="margin-left:8px;background:none;border:none;padding:0;text-decoration:underline;cursor:pointer;color:#0066cc;">update</button>
                                 `;
 
@@ -915,12 +1307,19 @@ beginBtn.addEventListener('click', function() {
 
                                 updateButton?.addEventListener('click', function() {
                                     const nextLabel = input ? input.value.trim() : '';
-                                    if (!nextLabel || !item.target || !item.target.element) return;
+                                    if (!item.target || !item.target.element) return;
+
+                                    const suffix = nextLabel || (prefixInfo.usePlaceholderOnly ? prefixInfo.editablePart : '');
+                                    const resolvedLabel = prefixInfo.hasPrefix
+                                        ? `${prefixInfo.savePrefix} ${suffix}`.trim()
+                                        : nextLabel;
+
+                                    if (!resolvedLabel) return;
 
                                     if (item.target.kind === 'textContent') {
-                                        item.target.element.textContent = nextLabel;
+                                        item.target.element.textContent = resolvedLabel;
                                     } else if (item.target.kind === 'attribute') {
-                                        item.target.element.setAttribute(item.target.attribute, nextLabel);
+                                        item.target.element.setAttribute(item.target.attribute, resolvedLabel);
                                     }
 
                                     if (uploadedHtmlState) {
@@ -966,6 +1365,102 @@ beginBtn.addEventListener('click', function() {
 
                 outputEl.innerHTML = groupsHtml;
                 bindDuplicateEvents();
+            }
+
+            function renderStep6UpdateEnvelope() {
+                const modalHeader = a11yModal.querySelector('.modal-header');
+                const modalBody = a11yModal.querySelector('.modal-body');
+                const modalFooter = a11yModal.querySelector('.modal-footer');
+
+                const updatedHtml = uploadedHtmlState ? serializeUploadedHtml() : '';
+
+                modalHeader.innerHTML = '<h2 id="modalTitle">Step 6: Update your envelope</h2>';
+                modalBody.innerHTML = `
+                    <p>Thanks for making your envelopes more accessible. Great work! Now you can update your envelope.</p>
+                    <div id="step6Status" aria-live="polite" style="margin-top:12px;color:#2d7a2d;"></div>
+                `;
+                modalFooter.innerHTML = `
+                    <button id="cancelBtn" class="modal-btn-secondary">Cancel</button>
+                    <button id="step6DownloadBtn" class="modal-btn-primary">Download</button>
+                    <button id="step6CopyBtn" class="modal-btn-primary">Copy to Clipboard</button>
+                    <button id="step6FinishBtn" class="modal-btn-primary">Finish</button>
+                `;
+
+                const statusEl = document.getElementById('step6Status');
+
+                document.getElementById('cancelBtn').addEventListener('click', function() {
+                    a11yModal.classList.remove('active');
+                    a11yModal.setAttribute('aria-hidden', 'true');
+                    a11yBtn.focus();
+                });
+
+                document.getElementById('step6DownloadBtn').addEventListener('click', function() {
+                    if (!updatedHtml.trim()) {
+                        statusEl.textContent = 'No updated HTML is available to download.';
+                        statusEl.style.color = '#a00';
+                        return;
+                    }
+
+                    const blob = new Blob([updatedHtml], { type: 'text/html;charset=utf-8' });
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.download = 'updated-envelope.html';
+                    document.body.appendChild(link);
+                    link.click();
+                    link.remove();
+                    URL.revokeObjectURL(url);
+
+                    statusEl.textContent = 'Updated HTML downloaded.';
+                    statusEl.style.color = '#2d7a2d';
+                });
+
+                document.getElementById('step6CopyBtn').addEventListener('click', async function() {
+                    if (!updatedHtml.trim()) {
+                        statusEl.textContent = 'No updated HTML is available to copy.';
+                        statusEl.style.color = '#a00';
+                        return;
+                    }
+
+                    try {
+                        await navigator.clipboard.writeText(updatedHtml);
+                        statusEl.textContent = 'Updated HTML copied to clipboard.';
+                        statusEl.style.color = '#2d7a2d';
+                    } catch (error) {
+                        const fallbackTextArea = document.createElement('textarea');
+                        fallbackTextArea.value = updatedHtml;
+                        fallbackTextArea.style.position = 'fixed';
+                        fallbackTextArea.style.left = '-9999px';
+                        document.body.appendChild(fallbackTextArea);
+                        fallbackTextArea.focus();
+                        fallbackTextArea.select();
+
+                        let copied = false;
+                        try {
+                            copied = document.execCommand('copy');
+                        } catch (execError) {
+                            copied = false;
+                        }
+
+                        fallbackTextArea.remove();
+
+                        if (copied) {
+                            statusEl.textContent = 'Updated HTML copied to clipboard.';
+                            statusEl.style.color = '#2d7a2d';
+                        } else {
+                            statusEl.textContent = 'Unable to copy automatically. Please copy manually.';
+                            statusEl.style.color = '#a00';
+                        }
+                    }
+                });
+
+                document.getElementById('step6FinishBtn').addEventListener('click', function() {
+                    a11yModal.classList.remove('active');
+                    a11yModal.setAttribute('aria-hidden', 'true');
+                    a11yBtn.focus();
+                });
+
+                document.getElementById('step6DownloadBtn').focus();
             }
 
             document.getElementById('uploadHtmlBtn').addEventListener('click', function() {
